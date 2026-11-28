@@ -1,17 +1,11 @@
-# Uncomment the required imports before adding the code
-from django.shortcuts import render
-from django.http import HttpResponseRedirect, HttpResponse, JsonResponse
+from django.http import JsonResponse
 from django.contrib.auth.models import User
-from django.shortcuts import get_object_or_404, render, redirect
 from django.contrib.auth import login, authenticate, logout
-from django.contrib import messages
-from datetime import datetime
 import logging
 import json
 from django.views.decorators.csrf import csrf_exempt
-from .restapis import get_request, analyze_review_sentiments
+from .restapis import get_request, analyze_review_sentiments, post_review
 
-# Get an instance of a logger
 logger = logging.getLogger(__name__)
 
 
@@ -25,8 +19,7 @@ def login_request(request):
         if user is not None:
             login(request, user)
             return JsonResponse({"userName": username, "status": "Authenticated"})
-        else:
-            return JsonResponse({"userName": "", "status": "Invalid credentials"})
+        return JsonResponse({"userName": "", "status": "Invalid credentials"})
     return JsonResponse({"userName": "", "status": "Invalid request"})
 
 
@@ -35,29 +28,41 @@ def logout_request(request):
     return JsonResponse({"userName": "", "status": "Logged out"})
 
 
+@csrf_exempt
+def registration_request(request):
+    data = json.loads(request.body)
+    username = data['userName']
+    try:
+        User.objects.get(username=username)
+        return JsonResponse({"userName": username, "error": "Already Registered"})
+    except User.DoesNotExist:
+        user = User.objects.create_user(
+            username=username,
+            first_name=data['firstName'],
+            last_name=data['lastName'],
+            password=data['password'],
+            email=data['email'])
+        login(request, user)
+        return JsonResponse({"userName": username, "status": "Authenticated"})
+
+
+def get_dealerships(request, state="All"):
+    if state == "All":
+        endpoint = "/fetchDealers"
+    else:
+        endpoint = "/fetchDealers/" + state
+    dealerships = get_request(endpoint)
+    return JsonResponse({"status": 200, "dealers": dealerships})
+
+
+def get_dealer_details(request, dealer_id):
+    dealership = get_request("/fetchDealer/" + str(dealer_id))
+    return JsonResponse({"status": 200, "dealer": dealership})
+
+
 def get_dealer_reviews(request, dealer_id):
-    if request.method == 'GET':
-        # Fetch reviews from Node.js backend via REST API
-        reviews = get_request("/api/review", dealerId=dealer_id)
-        if reviews is None:
-            reviews = []
-        return JsonResponse({"reviews": reviews})
-    return JsonResponse({"error": "Method not allowed"}, status=405)
-
-
-# Create a `registration` view to handle sign up request
-# @csrf_exempt
-# def registration_request(request):
-# ...
-
-# Update the `get_dealerships` view to render the index page with a list of dealerships
-# def get_dealerships(request):
-# ...
-
-# Create a `get_dealer_details` view to render the dealer details
-# def get_dealer_details(request, dealer_id):
-# ...
-
-# Create a `add_review` view to submit a review
-# def add_review(request):
-# ...
+    reviews = get_request("/fetchReviews/dealer/" + str(dealer_id)) or []
+    for review_detail in reviews:
+        response = analyze_review_sentiments(review_detail['review'])
+        review_detail['sentiment'] = response['sentiment']
+    return JsonResponse({"status": 200, "reviews": reviews})
