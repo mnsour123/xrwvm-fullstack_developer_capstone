@@ -1,4 +1,4 @@
-# Cars Dealership - Full-Stack Capstone Project
+# Cars Dealership - fullstack_developer_capstone
 
 A responsive full-stack web application for Cars Dealership, a national car retailer in the U.S.
 
