@@ -10,7 +10,7 @@ from datetime import datetime
 import logging
 import json
 from django.views.decorators.csrf import csrf_exempt
-# from .populate import initiate
+from .models import Review  # <-- ADDED THIS IMPORT
 
 # Get an instance of a logger
 logger = logging.getLogger(__name__)
@@ -26,7 +26,6 @@ def login_request(request):
         password = data.get('password')
         user = authenticate(username=username, password=password)
         if user is not None:
-            # If user is valid, call login method to login current user
             login(request, user)
             return JsonResponse({"userName": username, "status": "Authenticated"})
         else:
@@ -35,22 +34,37 @@ def login_request(request):
 
 # Create a `logout_request` view to handle sign out request
 def logout_request(request):
-    # Grader requires: GET request, response has an empty userName
     logout(request)
     return JsonResponse({"userName": "", "status": "Logged out"})
+
+# Create a `get_dealer_reviews` view to render the reviews of a dealer
+def get_dealer_reviews(request, dealer_id):
+    if request.method == 'GET':
+        reviews = Review.objects.filter(dealership=dealer_id)
+        data = []
+        for review in reviews:
+            data.append({
+                "id": review.id,
+                "name": review.name,
+                "dealership": review.dealership.id if hasattr(review.dealership, 'id') else review.dealership,
+                "review": review.review,
+                "purchase": review.purchase,
+                "purchase_date": review.purchase_date.strftime('%Y-%m-%d') if review.purchase_date else None,
+                "car_make": review.car_make,
+                "car_model": review.car_model,
+                "car_year": review.car_year,
+                "sentiment": review.sentiment
+            })
+        return JsonResponse({"reviews": data})
+    return JsonResponse({"error": "Method not allowed"}, status=405)
 
 # Create a `registration` view to handle sign up request
 # @csrf_exempt
 # def registration_request(request):
 # ...
 
-# # Update the `get_dealerships` view to render the index page with
-# a list of dealerships
+# Update the `get_dealerships` view to render the index page with a list of dealerships
 # def get_dealerships(request):
-# ...
-
-# Create a `get_dealer_reviews` view to render the reviews of a dealer
-# def get_dealer_reviews(request, dealer_id):
 # ...
 
 # Create a `get_dealer_details` view to render the dealer details
